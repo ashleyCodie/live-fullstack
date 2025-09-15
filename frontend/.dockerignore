@@ -1,0 +1,30 @@
+# syntax = docker/dockerfile:1
+
+# Base stage for Node.js environment
+FROM node:22-slim AS base
+ARG PORT=3000
+ENV NEXT_TELEMETRY_DISABLED=1
+WORKDIR /app
+
+# Dependencies stage
+FROM base AS dependencies
+COPY package.json package-lock.json ./
+RUN npm ci
+
+# Build stage
+FROM base AS build
+COPY --from=dependencies /app/node_modules ./node_modules
+COPY . .
+RUN npm run build
+
+# Production stage
+FROM base AS runner
+ENV NODE_ENV=production
+RUN addgroup --system --gid 1001 nextjs
+RUN adduser --system --uid 1001 nextjs
+USER nextjs
+COPY --from=build /app/.next/standalone ./
+COPY --from=build /app/.next/static ./.next/static
+COPY --from=build /app/public ./public
+EXPOSE ${PORT}
+CMD ["node", "server.js"]
